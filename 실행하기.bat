@@ -10,7 +10,7 @@ echo ============================================================
 echo  [1단계] 필수 필요 라이브러리 검사 및 준비 중...
 echo.
 
-python -m pip install -q -r requirements.txt
+python -m pip install -q requirements.txt
 if %errorlevel% neq 0 (
     echo.
     echo ❌ [오류] Python이 설치되어 있지 않거나 경로 설정에 문제가 있습니다.
