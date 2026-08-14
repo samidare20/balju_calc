@@ -90,8 +90,9 @@ def parse_pdf_file(engine, file_path):
                             is_target = True
                             break
                 if is_target:
+                    # 매입금액 전용 X축 범위 지정 (450 <= x <= 850) -> 우측의 부가세(x > 900) 완벽 제외
                     for it in items:
-                        if it['x'] > 450:
+                        if 450 <= it['x'] <= 850:
                             cleaned = re.sub(r'[^\d]', '', it['text'])
                             if cleaned:
                                 val = int(cleaned)
@@ -99,31 +100,24 @@ def parse_pdf_file(engine, file_path):
                                     page_amt += val
                                     found_in_page = True
             else: # mode == "상품계"
-                # 명시적 '상품계' 키워드가 있거나, 바코드 없는 요약행(x > 1000 영역에 최종 금액만 존재)을 탐색
                 is_target = False
-
-                # 조건 1: 명시적 상품계 텍스트 인식
                 if '상품계' in row_text or ('상품' in row_text and '계' in row_text):
                     is_target = True
                 else:
-                    # 조건 2: OCR에서 '상품계' 글자가 뭉그러졌더라도 바코드가 없는 행에서 우측 끝(x > 1000)에 합계 금액이 위치한 경우
                     has_barcode = any(it['x'] < 250 and len(re.sub(r'[^\d]', '', it['text'])) >= 10 for it in items)
                     has_end_report = 'END OF' in row_text or 'REPORT' in row_text
-                    
+
                     if not has_barcode and not has_end_report:
-                        # y > 350 이고 x > 1000 위치에 금액이 있는 행인지 확인
                         for it in items:
                             if it['x'] > 1000 and it['y'] > 350:
                                 cleaned = re.sub(r'[^\d]', '', it['text'])
                                 if cleaned:
                                     val = int(cleaned)
-                                    # 단가(10,000 내외)가 아닌 상품계 합계액 식별
                                     if val > 100:
                                         is_target = True
                                         break
 
                 if is_target:
-                    # 해당 행 오른쪽 금액 추출
                     for it in reversed(items):
                         if it['x'] > 1000:
                             cleaned = re.sub(r'[^\d]', '', it['text'])
@@ -140,35 +134,49 @@ def parse_pdf_file(engine, file_path):
 
     return mode, file_total_amount, page_results
 
-def process_pdf_folder(folder_path):
-    engine = RapidOCR()
-    pdf_files = [f for f in sorted(os.listdir(folder_path)) if f.lower().endswith('.pdf')]
-
-    if not pdf_files:
-        print(f"[{folder_path}] 폴더 내에 PDF 파일이 없습니다.")
+def process_path(target_path):
+    if not os.path.exists(target_path):
+        print(f"❌ 오류: 경로가 존재하지 않습니다 -> {target_path}")
         return
+
+    if os.path.isfile(target_path):
+        if not target_path.lower().endswith('.pdf'):
+            print(f"❌ 오류: PDF 파일이 아닙니다 -> {target_path}")
+            return
+        pdf_files = [target_path]
+    elif os.path.isdir(target_path):
+        pdf_files = [os.path.join(target_path, f) for f in sorted(os.listdir(target_path)) if f.lower().endswith('.pdf')]
+        if not pdf_files:
+            print(f"[{target_path}] 폴더 내에 PDF 파일이 없습니다.")
+            return
+    else:
+        print(f"❌ 오류: 유효한 파일 또는 폴더 경로가 아닙니다 -> {target_path}")
+        return
+
+    engine = RapidOCR()
 
     print("=" * 65)
     print(" PDF 합계 금액 자동 추출 및 계산 프로그램 (총계 / 상품계 구분)")
-    print(f" 대상 폴더: {os.path.abspath(folder_path)}")
+    print(f" 대상 경로: {target_path} (절대경로: {os.path.abspath(target_path)})")
     print("=" * 65)
 
     grand_total = 0
     results = {}
 
-    for pdf_file in pdf_files:
-        file_path = os.path.join(folder_path, pdf_file)
+    for file_path in pdf_files:
+        file_name = os.path.basename(file_path)
         mode, file_total, page_details = parse_pdf_file(engine, file_path)
 
-        results[pdf_file] = {
+        results[file_name] = {
+            'path': file_path,
             'mode': mode,
             'file_total': file_total,
             'pages': page_details
         }
         grand_total += file_total
 
-    for pdf_file, info in results.items():
-        print(f"\n📄 파일명: {pdf_file} (적용 항목: {info['mode']})")
+    for file_name, info in results.items():
+        print(f"\n📄 파일: {info['path']} (적용 항목: {info['mode']})")
         if info['pages']:
             for page_num, amt in info['pages']:
                 print(f"   - {page_num}페이지: {info['mode']} 발견 (매입금액: {amt:,} 원)")
@@ -177,9 +185,9 @@ def process_pdf_folder(folder_path):
             print(f"   - {info['mode']} 항목 없음")
 
     print("\n" + "=" * 65)
-    print(f" TOTAL GRAND SUM (모든 파일의 합산 총액): {grand_total:,} 원")
+    print(f" TOTAL GRAND SUM (선택 대상의 합산 총액): {grand_total:,} 원")
     print("=" * 65)
 
 if __name__ == '__main__':
-    target_dir = sys.argv[1] if len(sys.argv) > 1 else '.'
-    process_pdf_folder(target_dir)
+    target = sys.argv[1] if len(sys.argv) > 1 else '.'
+    process_path(target)
