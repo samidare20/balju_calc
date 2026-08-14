@@ -40,6 +40,52 @@ def get_page_rows(engine, pix_bytes):
 
     return rows
 
+def is_chonggyae_row(row):
+    """
+    행이 '총계' 요약 행인지 판단합니다.
+    - '총계', '善' 등의 키워드가 있는 경우
+    - 키워드가 OCR에서 누락되었더라도 전표 소계 기호가 없고 건수/금액/부가세 구조를 만족하는 경우
+    """
+    row_text = row['text']
+    items = row['items']
+
+    if '전표' in row_text or '상품' in row_text:
+        return False
+
+    # 1. 기존 키워드 기반 ('총계', '총'..'계', '善', '총', '계')
+    for it in items:
+        if it['x'] < 350:
+            t = it['text']
+            if ('총계' in t or ('총' in t and '계' in t) or t == '善' or t == '총' or t == '계') and ('吾' not in t):
+                return True
+
+    # 2. 키워드 OCR 누락 대응 (예: 11.pdf 마지막 페이지 '：50 ：48,033,600 早州：（ 0')
+    # 전표 소계에 주로 포함되는 문자(吾, 호, 号, 个, 今, 丑) 제외
+    subtotal_symbols = ['吾', '호', '号', '个', '今', '丑']
+    if not any(sym in row_text for sym in subtotal_symbols):
+        has_count = False
+        for it in items:
+            if it['x'] < 350:
+                cleaned = re.sub(r'[^\d]', '', it['text'])
+                if cleaned and cleaned.isdigit() and int(cleaned) < 500 and (':' in it['text'] or '：' in it['text'] or it['text'].isdigit()):
+                    has_count = True
+                    break
+
+        has_large_amt = False
+        for it in items:
+            if 450 <= it['x'] <= 850:
+                cleaned = re.sub(r'[^\d]', '', it['text'])
+                if cleaned and int(cleaned) >= 1000:
+                    has_large_amt = True
+                    break
+
+        has_vat_side = any(it['x'] > 850 for it in items)
+
+        if has_count and has_large_amt and has_vat_side:
+            return True
+
+    return False
+
 def parse_pdf_file(engine, file_path):
     doc = pymupdf.open(file_path)
     all_pages_rows = []
@@ -50,19 +96,12 @@ def parse_pdf_file(engine, file_path):
         rows = get_page_rows(engine, pix_bytes)
         all_pages_rows.append(rows)
 
-    # 1. 파일 전체에서 '총계' 키워드가 있는지 확인
+    # 1. 파일 전체에서 '총계' 행이 있는지 확인
     has_chonggyae = False
     for rows in all_pages_rows:
         for row in rows:
-            row_text = row['text']
-            for it in row['items']:
-                if it['x'] < 350:
-                    t = it['text']
-                    if ('총계' in t or ('총' in t and '계' in t) or t == '善' or t == '총' or t == '계') and \
-                       ('전표' not in row_text and '상품' not in row_text and '吾' not in t):
-                        has_chonggyae = True
-                        break
-            if has_chonggyae:
+            if is_chonggyae_row(row):
+                has_chonggyae = True
                 break
         if has_chonggyae:
             break
@@ -81,22 +120,14 @@ def parse_pdf_file(engine, file_path):
             items = row['items']
 
             if mode == "총계":
-                is_target = False
-                for it in items:
-                    if it['x'] < 350:
-                        t = it['text']
-                        if ('총계' in t or ('총' in t and '계' in t) or t == '善' or t == '총' or t == '계') and \
-                           ('전표' not in row_text and '상품' not in row_text and '吾' not in t):
-                            is_target = True
-                            break
-                if is_target:
+                if is_chonggyae_row(row):
                     # 매입금액 전용 X축 범위 지정 (450 <= x <= 850) -> 우측의 부가세(x > 900) 완벽 제외
                     for it in items:
                         if 450 <= it['x'] <= 850:
                             cleaned = re.sub(r'[^\d]', '', it['text'])
                             if cleaned:
                                 val = int(cleaned)
-                                if val > 0:
+                                if val >= 1000:
                                     page_amt += val
                                     found_in_page = True
             else: # mode == "상품계"
