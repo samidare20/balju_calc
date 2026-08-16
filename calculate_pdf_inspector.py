@@ -59,31 +59,45 @@ def parse_text_based_markdown(markdown_text):
 def inspect_and_calculate_pdf(file_path, ocr_engine=None):
     """
     pdf-inspector를 사용하여 문서 타입을 판별하고 최적의 방식으로 금액을 계산합니다.
+    - 텍스트 기반 PDF: pdf-inspector로 초고속 마크다운 파싱 시도
+    - 스캔본/이미지 PDF 또는 텍스트 인코딩 깨짐/파싱 실패 시: RapidOCR로 스마트 폴백
     """
     start_time = time.time()
     
     # 1. pdf-inspector로 PDF 검사 및 파싱
     inspector_result = pdf_inspector.process_pdf(file_path)
     pdf_type = inspector_result.pdf_type
-    markdown = inspector_result.markdown
+    markdown = inspector_result.markdown or ""
     
     elapsed_inspector = (time.time() - start_time) * 1000
     
-    # 2. 텍스트 기반 PDF이고 마크다운이 정상 추출된 경우 -> 초고속 텍스트 파싱
-    if pdf_type == 'text_based' and markdown and len(markdown.strip()) > 0:
-        mode, total_amt = parse_text_based_markdown(markdown)
-        elapsed_total = (time.time() - start_time) * 1000
-        return {
-            'file_path': file_path,
-            'pdf_type': pdf_type,
-            'method': f'pdf-inspector ({elapsed_inspector:.1f}ms)',
-            'mode': mode,
-            'file_total': total_amt,
-            'pages': [],
-            'elapsed_ms': elapsed_total
-        }
+    fallback_reason = None
     
-    # 3. 이미지/스캔본(image_based / scanned)이거나 텍스트가 없는 경우 -> RapidOCR로 라우팅
+    # 2. 텍스트 기반 PDF이고 마크다운이 있는 경우 -> 텍스트 파싱 시도
+    if pdf_type == 'text_based' and len(markdown.strip()) > 0:
+        # 한글 폰트 인코딩 깨짐 여부 확인 (유니코드 대치 문자  가 다수 포함된 경우)
+        replacement_char_count = markdown.count('\ufffd')
+        if replacement_char_count >= 5:
+            fallback_reason = f"폰트 인코딩 깨짐 감지 (대치문자 {replacement_char_count}개)"
+        else:
+            mode, total_amt = parse_text_based_markdown(markdown)
+            if mode != "미확인" and total_amt > 0:
+                elapsed_total = (time.time() - start_time) * 1000
+                return {
+                    'file_path': file_path,
+                    'pdf_type': pdf_type,
+                    'method': f'pdf-inspector 초고속 파싱 ({elapsed_inspector:.1f}ms)',
+                    'mode': mode,
+                    'file_total': total_amt,
+                    'pages': [],
+                    'elapsed_ms': elapsed_total
+                }
+            else:
+                fallback_reason = "텍스트 내 총계/상품계 키워드 매칭 실패"
+    else:
+        fallback_reason = f"스캔/이미지 기반 문서 ({pdf_type})"
+    
+    # 3. 이미지/스캔본 또는 텍스트 파싱 실패/인코딩 깨짐인 경우 -> RapidOCR로 자동 폴백
     if ocr_engine is None:
         ocr_engine = RapidOCR()
         
@@ -92,10 +106,12 @@ def inspect_and_calculate_pdf(file_path, ocr_engine=None):
     elapsed_ocr = (time.time() - ocr_start_time) * 1000
     elapsed_total = (time.time() - start_time) * 1000
     
+    method_desc = f'RapidOCR 폴백 (사유: {fallback_reason}, OCR소요: {elapsed_ocr:.1f}ms)'
+    
     return {
         'file_path': file_path,
         'pdf_type': pdf_type,
-        'method': f'RapidOCR (문서타입: {pdf_type}, OCR소요: {elapsed_ocr:.1f}ms)',
+        'method': method_desc,
         'mode': mode,
         'file_total': total_amt,
         'pages': page_details,
