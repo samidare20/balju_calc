@@ -120,12 +120,12 @@ def inspect_and_calculate_pdf(file_path, ocr_engine=None):
 
 def process_inspector_path(target_path):
     if not os.path.exists(target_path):
-        print(f"❌ 오류: 경로가 존재하지 않습니다 -> {target_path}")
+        print(f"오류: 경로가 존재하지 않습니다 -> {target_path}")
         return
 
     if os.path.isfile(target_path):
         if not target_path.lower().endswith('.pdf'):
-            print(f"❌ 오류: PDF 파일이 아닙니다 -> {target_path}")
+            print(f"오류: PDF 파일이 아닙니다 -> {target_path}")
             return
         pdf_files = [target_path]
     elif os.path.isdir(target_path):
@@ -134,11 +134,10 @@ def process_inspector_path(target_path):
             print(f"[{target_path}] 폴더 내에 PDF 파일이 없습니다.")
             return
     else:
-        print(f"❌ 오류: 유효한 파일 또는 폴더 경로가 아닙니다 -> {target_path}")
+        print(f"오류: 유효한 파일 또는 폴더 경로가 아닙니다 -> {target_path}")
         return
 
     print("=" * 70)
-    print(" 🚀 pdf-inspector 기반 하이브리드 발주서 금액 계산기")
     print(f" 대상 경로: {target_path} (총 {len(pdf_files)}개 파일)")
     print("=" * 70)
 
@@ -149,17 +148,14 @@ def process_inspector_path(target_path):
         info = inspect_and_calculate_pdf(file_path, ocr_engine)
         grand_total += info['file_total']
         
-        print(f"\n📄 파일: {info['file_path']}")
+        print(f"\n파일: {info['file_path']}")
         print(f"   - 감지된 PDF 유형: {info['pdf_type']}")
         print(f"   - 처리 방식: {info['method']}")
         print(f"   - 적용 항목: {info['mode']}")
         if info['pages']:
             for page_num, amt in info['pages']:
                 print(f"     * {page_num}페이지: {info['mode']} (매입금액: {amt:,} 원)")
-        print(f"   👉 파일 합계: {info['file_total']:,} 원 (전체 소요: {info['elapsed_ms']:.1f}ms)")
-
-    print("\n" + "=" * 70)
-    print(f" 💰 TOTAL GRAND SUM: {grand_total:,} 원")
+        print(f"파일 합계: {info['file_total']:,} 원 (전체 소요: {info['elapsed_ms']:.1f}ms)")
     print("=" * 70)
 
 if __name__ == '__main__':

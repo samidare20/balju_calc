@@ -1,6 +1,6 @@
 import os
 import sys
-from calculate_totals import process_path, parse_pdf_file
+from calculate_pdf_inspector import process_inspector_path as process_path, inspect_and_calculate_pdf
 
 def get_pdf_files_in_dir(directory="."):
     """지정된 디렉토리 내의 모든 PDF 파일 목록을 정렬하여 반환합니다."""
@@ -20,24 +20,24 @@ def run_interactive_menu():
         print("  4. 프로그램 종료")
         print("=" * 65)
 
-        choice = input("👉 선택 (1~4): ").strip()
+        choice = input("선택 (1~4): ").strip()
 
         if choice == '1':
-            print("\n📊 현재 폴더의 모든 PDF 파일 계산을 시작합니다...")
+            print("\n현재 폴더의 모든 PDF 파일 계산을 시작합니다...")
             process_path(".")
             input("\n계속하려면 [Enter] 키를 누르세요...")
 
         elif choice == '2':
             pdf_files = get_pdf_files_in_dir(".")
             if not pdf_files:
-                print("\n⚠️ 현재 폴더에 PDF 파일이 없습니다.")
+                print("\n현재 폴더에 PDF 파일이 없습니다.")
                 continue
 
             print("\n[ 현재 폴더의 PDF 파일 목록 ]")
             for idx, file_name in enumerate(pdf_files, 1):
                 print(f"  {idx}. {file_name}")
 
-            sel = input("\n👉 계산할 파일 번호 또는 파일명 입력 (취소: 0): ").strip()
+            sel = input("\n계산할 파일 번호 또는 파일명 입력 (취소: 0): ").strip()
             if sel == '0' or not sel:
                 continue
 
@@ -50,25 +50,25 @@ def run_interactive_menu():
                 target_file = sel
 
             if target_file and os.path.exists(target_file):
-                print(f"\n📊 [{target_file}] 파일 계산을 시작합니다...")
+                print(f"\n[{target_file}] 파일 계산을 시작합니다...")
                 process_path(target_file)
             else:
-                print(f"\n❌ 파일을 찾을 수 없습니다: '{sel}'")
+                print(f"\n파일을 찾을 수 없습니다: '{sel}'")
 
             input("\n계속하려면 [Enter] 키를 누르세요...")
 
         elif choice == '3':
-            path_input = input("\n👉 대상 파일 또는 폴더 경로 입력 (취소: 빈칸): ").strip()
+            path_input = input("\n대상 파일 또는 폴더 경로 입력 (취소: 빈칸): ").strip()
             # 따옴표 제거 (경로 드래그 앤 드롭 시 붙는 따옴표 처리)
             path_input = path_input.strip("\"'")
             if not path_input:
                 continue
 
             if os.path.exists(path_input):
-                print(f"\n📊 [{path_input}] 대상 계산을 시작합니다...")
+                print(f"\n[{path_input}] 대상 계산을 시작합니다...")
                 process_path(path_input)
             else:
-                print(f"\n❌ 경로가 존재하지 않습니다: '{path_input}'")
+                print(f"\n경로가 존재하지 않습니다: '{path_input}'")
 
             input("\n계속하려면 [Enter] 키를 누르세요...")
 
@@ -76,7 +76,7 @@ def run_interactive_menu():
             print("\n프로그램을 종료합니다. 이용해 주셔서 감사합니다!")
             break
         else:
-            print("\n⚠️ 올바른 번호(1~4)를 입력해 주세요.")
+            print("\n올바른 번호(1~4)를 입력해 주세요.")
 
 def main():
     if len(sys.argv) > 1:
