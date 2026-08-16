@@ -4,7 +4,10 @@ import sys
 import pymupdf
 from rapidocr_onnxruntime import RapidOCR
 
-def get_page_rows(engine, pix_bytes):
+OCR_DPI = 300
+SCALE = OCR_DPI / 150.0
+
+def get_page_rows(engine, pix_bytes, scale=SCALE):
     """
     RapidOCR로 페이지 이미지에서 텍스트 상자를 추출하고 Y좌표 기준으로 행(Row)으로 그룹화합니다.
     """
@@ -22,7 +25,7 @@ def get_page_rows(engine, pix_bytes):
 
         placed = False
         for row in rows:
-            if abs(row['y'] - y_center) < 15.0:
+            if abs(row['y'] - y_center) < (15.0 * scale):
                 row['items'].append({'x': x_center, 'y': y_center, 'text': text.strip(), 'score': score})
                 row['y'] = sum(it['y'] for it in row['items']) / len(row['items'])
                 placed = True
@@ -40,7 +43,7 @@ def get_page_rows(engine, pix_bytes):
 
     return rows
 
-def is_chonggyae_row(row):
+def is_chonggyae_row(row, scale=SCALE):
     """
     행이 '총계' 요약 행인지 판단합니다.
     - '총계', '善' 등의 키워드가 있는 경우
@@ -54,7 +57,7 @@ def is_chonggyae_row(row):
 
     # 1. 기존 키워드 기반 ('총계', '총'..'계', '善', '총', '계')
     for it in items:
-        if it['x'] < 350:
+        if it['x'] < (350 * scale):
             t = it['text']
             if ('총계' in t or ('총' in t and '계' in t) or t == '善' or t == '총' or t == '계') and ('吾' not in t):
                 return True
@@ -65,7 +68,7 @@ def is_chonggyae_row(row):
     if not any(sym in row_text for sym in subtotal_symbols):
         has_count = False
         for it in items:
-            if it['x'] < 350:
+            if it['x'] < (350 * scale):
                 cleaned = re.sub(r'[^\d]', '', it['text'])
                 if cleaned and cleaned.isdigit() and int(cleaned) < 500 and (':' in it['text'] or '：' in it['text'] or it['text'].isdigit()):
                     has_count = True
@@ -73,34 +76,35 @@ def is_chonggyae_row(row):
 
         has_large_amt = False
         for it in items:
-            if 450 <= it['x'] <= 850:
+            if (450 * scale) <= it['x'] <= (850 * scale):
                 cleaned = re.sub(r'[^\d]', '', it['text'])
                 if cleaned and int(cleaned) >= 1000:
                     has_large_amt = True
                     break
 
-        has_vat_side = any(it['x'] > 850 for it in items)
+        has_vat_side = any(it['x'] > (850 * scale) for it in items)
 
         if has_count and has_large_amt and has_vat_side:
             return True
 
     return False
 
-def parse_pdf_file(engine, file_path):
+def parse_pdf_file(engine, file_path, dpi=OCR_DPI):
     doc = pymupdf.open(file_path)
     all_pages_rows = []
+    scale = dpi / 150.0
 
     for page in doc:
-        pix = page.get_pixmap(dpi=150)
+        pix = page.get_pixmap(dpi=dpi)
         pix_bytes = pix.tobytes("png")
-        rows = get_page_rows(engine, pix_bytes)
+        rows = get_page_rows(engine, pix_bytes, scale)
         all_pages_rows.append(rows)
 
     # 1. 파일 전체에서 '총계' 행이 있는지 확인
     has_chonggyae = False
     for rows in all_pages_rows:
         for row in rows:
-            if is_chonggyae_row(row):
+            if is_chonggyae_row(row, scale):
                 has_chonggyae = True
                 break
         if has_chonggyae:
@@ -120,10 +124,10 @@ def parse_pdf_file(engine, file_path):
             items = row['items']
 
             if mode == "총계":
-                if is_chonggyae_row(row):
-                    # 매입금액 전용 X축 범위 지정 (450 <= x <= 850) -> 우측의 부가세(x > 900) 완벽 제외
+                if is_chonggyae_row(row, scale):
+                    # 매입금액 전용 X축 범위 지정 (450*scale <= x <= 850*scale) -> 우측의 부가세 완벽 제외
                     for it in items:
-                        if 450 <= it['x'] <= 850:
+                        if (450 * scale) <= it['x'] <= (850 * scale):
                             cleaned = re.sub(r'[^\d]', '', it['text'])
                             if cleaned:
                                 val = int(cleaned)
@@ -135,12 +139,12 @@ def parse_pdf_file(engine, file_path):
                 if '상품계' in row_text or ('상품' in row_text and '계' in row_text):
                     is_target = True
                 else:
-                    has_barcode = any(it['x'] < 250 and len(re.sub(r'[^\d]', '', it['text'])) >= 10 for it in items)
+                    has_barcode = any(it['x'] < (250 * scale) and len(re.sub(r'[^\d]', '', it['text'])) >= 10 for it in items)
                     has_end_report = 'END OF' in row_text or 'REPORT' in row_text
 
                     if not has_barcode and not has_end_report:
                         for it in items:
-                            if it['x'] > 1000 and it['y'] > 350:
+                            if it['x'] > (1000 * scale) and it['y'] > (350 * scale):
                                 cleaned = re.sub(r'[^\d]', '', it['text'])
                                 if cleaned:
                                     val = int(cleaned)
@@ -150,7 +154,7 @@ def parse_pdf_file(engine, file_path):
 
                 if is_target:
                     for it in reversed(items):
-                        if it['x'] > 1000:
+                        if it['x'] > (1000 * scale):
                             cleaned = re.sub(r'[^\d]', '', it['text'])
                             if cleaned:
                                 val = int(cleaned)
