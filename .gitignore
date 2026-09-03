@@ -1,3 +1,4 @@
 .aider*
 *.pdf
 __pycache__
+.venv*

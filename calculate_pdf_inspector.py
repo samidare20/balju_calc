@@ -31,9 +31,8 @@ def parse_text_based_markdown(markdown_text):
                     valid_nums.append(val)
             
             if valid_nums:
-                chonggyae_amt = valid_nums[0]
+                chonggyae_amt += valid_nums[0]
                 found_chonggyae = True
-                break
                 
     if found_chonggyae:
         return "총계", chonggyae_amt
@@ -99,7 +98,9 @@ def inspect_and_calculate_pdf(file_path, ocr_engine=None):
     
     # 3. 이미지/스캔본 또는 텍스트 파싱 실패/인코딩 깨짐인 경우 -> RapidOCR로 자동 폴백
     if ocr_engine is None:
-        ocr_engine = RapidOCR()
+        ocr_engine = RapidOCR(use_cls=False)
+    elif hasattr(ocr_engine, 'use_cls'):
+        ocr_engine.use_cls = False
         
     ocr_start_time = time.time()
     mode, total_amt, page_details = parse_pdf_with_ocr(ocr_engine, file_path)
@@ -141,7 +142,7 @@ def process_inspector_path(target_path):
     print(f" 대상 경로: {target_path} (총 {len(pdf_files)}개 파일)")
     print("=" * 70)
 
-    ocr_engine = RapidOCR()
+    ocr_engine = RapidOCR(use_cls=False)
     grand_total = 0
 
     for file_path in pdf_files:

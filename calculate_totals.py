@@ -59,7 +59,7 @@ def is_chonggyae_row(row, scale=SCALE):
     for it in items:
         if it['x'] < (350 * scale):
             t = it['text']
-            if ('총계' in t or ('총' in t and '계' in t) or t == '善' or t == '총' or t == '계') and ('吾' not in t):
+            if ('총계' in t or ('총' in t and '계' in t) or '합계' in t or ('합' in t and '계' in t) or '善' in t or t == '총' or t == '계') and ('吾' not in t):
                 return True
 
     # 2. 키워드 OCR 누락 대응 (예: 11.pdf 마지막 페이지 '：50 ：48,033,600 早州：（ 0')
@@ -89,7 +89,11 @@ def is_chonggyae_row(row, scale=SCALE):
 
     return False
 
-def parse_pdf_file(engine, file_path, dpi=OCR_DPI):
+def parse_pdf_file(engine=None, file_path=None, dpi=OCR_DPI):
+    if engine is None:
+        engine = RapidOCR(use_cls=False)
+    elif hasattr(engine, 'use_cls'):
+        engine.use_cls = False
     doc = pymupdf.open(file_path)
     all_pages_rows = []
     scale = dpi / 150.0
@@ -134,6 +138,7 @@ def parse_pdf_file(engine, file_path, dpi=OCR_DPI):
                                 if val >= 1000:
                                     page_amt += val
                                     found_in_page = True
+                                    break
             else: # mode == "상품계"
                 is_target = False
                 if '상품계' in row_text or ('상품' in row_text and '계' in row_text):
@@ -188,7 +193,7 @@ def process_path(target_path):
         print(f"❌ 오류: 유효한 파일 또는 폴더 경로가 아닙니다 -> {target_path}")
         return
 
-    engine = RapidOCR()
+    engine = RapidOCR(use_cls=False)
 
     print("=" * 65)
     print(" PDF 합계 금액 자동 추출 및 계산 프로그램 (총계 / 상품계 구분)")
